@@ -1,0 +1,6 @@
+pandas
+numpy
+rasterio
+pyyaml
+rasterstats
+six
