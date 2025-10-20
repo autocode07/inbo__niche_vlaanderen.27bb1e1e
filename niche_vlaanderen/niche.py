@@ -102,7 +102,8 @@ class Niche(object):
 
     @name.setter
     def name(self, name):
-        self._options["name"] = str(name)
+        """TODO: Implement this function"""
+        self._options["name"] = name
 
     def __repr__(self):
         s = "# Niche Vlaanderen version: {}\n".format(__version__)
