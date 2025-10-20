@@ -1086,16 +1086,8 @@ class NicheDelta(object):
         =======
         df: `pandas.DataFrame`_
         """
-        td = list()
-        for i in self._delta:
-            vi = pd.Series(self._delta[i].flatten())
-            rec = vi.value_counts()
-            for a in rec.index:
-                td.append((i, self._labels[int(a)],
-                           rec[a] * self._context.cell_area / 10000))
-        df = pd.DataFrame(td, columns=['vegetation', 'presence', 'area_ha'])
-
-        return df
+        """TODO: Implement this function"""
+        pass
 
 
 def conductivity2minerality(conductivity, minerality):
