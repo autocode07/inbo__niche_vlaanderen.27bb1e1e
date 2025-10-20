@@ -193,31 +193,19 @@ class Niche(object):
             everywhere.
 
         """
-
-        # check type is valid value from list
-        if (key not in _allowed_input):
-            raise NicheException("Unrecognized type %s" % key)
-
-        if self.vegetation_calculated:
-            self._log.warning("Setting new input after model run, "
-                              "clearing results")
-            self._clear_result()
+        if key not in _allowed_input:
+            raise NicheException("Invalid input type specified: %s" % key)
 
         if isinstance(value, numbers.Number):
-            # Remove any existing values to make sure last value is used
-            self._inputfiles.pop(key, None)
             self._inputvalues[key] = value
-
         else:
-            with rasterio.open(value, "r") as dst:
-                sc_new = SpatialContext(dst)
+            if not os.path.exists(value):
+                raise NicheException("Input file %s does not exist" % value)
+        
+            # Create spatial context if it doesn't exist yet
             if self._context is None:
-                self._context = sc_new
-            else:
-                if self._context != sc_new:
-                    self._context.set_overlap(sc_new)
-            # Remove any existing values to make sure last value is used
-            self._inputvalues.pop(key, None)
+                self._context = SpatialContext(value)
+        
             self._inputfiles[key] = value
 
     def read_config_file(self, config, overwrite_ct=False):
