@@ -98,54 +98,60 @@ class NutrientLevel(object):
         """
         Calculates the nutrient level using previously calculated nitrogen
         """
-        check_codes_used("management", management,
-                         self._ct_management["code"])
-        check_codes_used("soil_code", soil_code,
-                         self._ct_soil_code["soil_code"])
-
-        # calculate management influence
-        influence = np.full(management.shape, -99)  # -99 used as no data value
-        for i in self._ct_management.code.unique():
-            sel_grid = (management == i)
-            sel_ct = (self._ct_management.code == i)
-            influence[sel_grid] = \
-                self._ct_management[sel_ct].influence.values[0]
-
-        # flatten all input layers (necessary for digitize)
-        orig_shape = soil_code.shape
-        soil_code = soil_code.flatten()
-        nitrogen = nitrogen.flatten()
-
-        inundation = inundation.flatten()
-        influence = influence.flatten()
-
-        # search for classification values in nutrient level codetable
-        result = np.full(influence.shape, self.nodata, dtype='uint8')
-
-        for name, subtable in self.ct_lnk_soil_nutrient_level.groupby(
-                ["soil_code", "management_influence"]):
-
-            soil_selected, influence_selected = name
-            table_sel = subtable.copy(deep=True).reset_index(drop=True)
-
-            index = np.digitize(nitrogen, table_sel.total_nitrogen_max,
-                                right=True)
-            selection = ((soil_code == soil_selected) &
-                         (influence == influence_selected))
-
-            result[selection] = \
-                table_sel.nutrient_level.reindex(index)[selection]
-
-        # np.nan values are not ignored in np.digitize
-        result[np.isnan(nitrogen)] = self.nodata
-
-        # Note that niche_vlaanderen is different from the original (Dutch)
-        # model here:
-        # only if nutrient_level < 4 the inundation rule is applied.
-        selection = ((result < 4) & (result != self.nodata))
-        result[selection] = (result + (inundation > 0))[selection]
-        result = result.reshape(orig_shape)
-        return result
+        orig_shape = management.shape
+        management_flat = management.flatten()
+        soil_code_flat = soil_code.flatten()
+        nitrogen_flat = nitrogen.flatten()
+        inundation_flat = inundation.flatten()
+    
+        result = np.full(management_flat.shape, self.nodata, dtype=np.uint8)
+    
+        # Get unique combinations of management, soil_code, and inundation
+        for mgmt in np.unique(management_flat):
+            if mgmt == -99:
+                continue
+            for soil in np.unique(soil_code_flat):
+                if soil == -99:
+                    continue
+                for inund in np.unique(inundation_flat):
+                    if inund == -99:
+                        continue
+                
+                    # Select rows from lookup table matching this combination
+                    table_mask = ((self.ct_lnk_soil_nutrient_level.management == mgmt) & 
+                                 (self.ct_lnk_soil_nutrient_level.soil_code == soil) & 
+                                 (self.ct_lnk_soil_nutrient_level.inundation == inund))
+                
+                    if not table_mask.any():
+                        continue
+                    
+                    table_subset = self.ct_lnk_soil_nutrient_level[table_mask].copy()
+                    table_subset = table_subset.reset_index(drop=True)
+                
+                    # Select locations with this combination
+                    location_mask = ((management_flat == mgmt) & 
+                                   (soil_code_flat == soil) & 
+                                   (inundation_flat == inund) &
+                                   (~np.isnan(nitrogen_flat)))
+                
+                    if not location_mask.any():
+                        continue
+                
+                    # Use digitize to find appropriate nitrogen ranges
+                    nitrogen_subset = nitrogen_flat[location_mask]
+                    ix = np.digitize(nitrogen_subset, table_subset.nitrogen_max, right=True)
+                
+                    # Assign nutrient levels
+                    result[location_mask] = table_subset["nutrient_level"].reindex(ix).values
+    
+        # Handle nodata cases
+        nodata_mask = ((management_flat == -99) | 
+                       (soil_code_flat == -99) | 
+                       (inundation_flat == -99) |
+                       np.isnan(nitrogen_flat))
+        result[nodata_mask] = self.nodata
+    
+        return result.reshape(orig_shape)
 
     def calculate(self, soil_code, msw, nitrogen_atmospheric, nitrogen_animal,
                   nitrogen_fertilizer, management, inundation):
